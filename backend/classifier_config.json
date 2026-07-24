@@ -25,41 +25,58 @@
     "parameters": {
       "v1_color_distance_margin": {
         "symbol": "COLOR_DISTANCE_UNCLEAR_MARGIN",
-        "value": 25,
+        "value": 10,
         "weight": 2,
-        "previous_value": 15
+        "previous_value": 25
       },
       "v2_gp_blue_red_ratio_min": {
         "symbol": "BLUE_RED_RATIO_GRAMPOS_MIN",
-        "value": 1.1,
+        "value": 1.4,
         "weight": 1,
-        "previous_value": 1.2
+        "previous_value": 1.1
       },
       "v2_gn_blue_red_ratio_max": {
         "symbol": "BLUE_RED_RATIO_GRAMNEG_MAX",
-        "value": 0.9,
+        "value": 0.8,
         "weight": 1,
         "previous_value": 0.9,
-        "note": "Composite score is flat across the full grid range (0.1-0.9, delta ~0.0001); this parameter is not influential."
+        "note": "Composite score is flat across the full grid range for this parameter (many tied top-scoring values); 0.8 is one representative value from the tie, not a sharply-selected optimum."
       },
       "v3_blue_darkness_threshold": {
         "symbol": "BLUE_DARKNESS_THRESHOLD",
-        "value": 0.15,
+        "value": 0.25,
         "weight": 1,
-        "previous_value": 0.10
+        "previous_value": 0.15
       },
       "v4_red_darkness_threshold": {
         "symbol": "RED_DARKNESS_THRESHOLD",
-        "value": 0.10,
+        "value": 0.35,
         "weight": 1,
-        "previous_value": 0.30,
-        "note": "Tied with 0.05 in the grid search; 0.10 selected as the midpoint of the top-20 plateau."
+        "previous_value": 0.10
       },
       "v5_channel_gap_threshold": {
         "symbol": "CHANNEL_GAP_THRESHOLD",
         "value": 15,
         "weight": 1,
-        "previous_value": 5
+        "previous_value": 15,
+        "note": "Unchanged from the prior Cellpose-tuned optimum."
+      }
+    },
+    "calibration_history": {
+      "2026-07_omnipose_regrid": {
+        "date": "2026-07-24",
+        "reason": "Segmentation backend switched from Cellpose 2.3.2 (cyto2) to Omnipose (bact_phase_affinity). Per-cell average colors shift when mask boundaries change, so classifier vote thresholds tuned for Cellpose masks are not guaranteed optimal for Omnipose masks. Re-ran the full 433,026-combination grid search against Omnipose-segmented masks on the 27 S. aureus images with real manual (trained-observer) ground truth.",
+        "data_quality_notes": "First 2 grid-search attempts were invalidated by (1) the Colab script missing the resize_if_large(max_dim=1024) step that the deployed app applies before segmentation -- caused ~3x undercounting vs the app's real output for large source photos -- and (2) filenames reused across timepoints in the S. aureus set (e.g. 'BA(1)-H5' exists in both 24h and 72h with different manual counts) being silently double-matched to the same ground-truth row. Both were fixed before the final run: resize step added to match analyze_one_image() exactly; ground-truth matching assigns same-named files to timepoints by closest total-cell-count match, with a printed audit trail.",
+        "results": {
+          "n_images": 27, "total_cells": 7062,
+          "composite": 0.9831, "r_Gpos": 0.9416, "r_Gneg": 0.7196,
+          "MAE_Gpos": 31.4, "MAE_Gneg": 64.8,
+          "bias_Gpos": -20.3, "bias_Gneg": 30.1,
+          "tie_count": 992, "tie_pct": 14.05,
+          "phase2_fpr_pct": 0.048, "phase2_specificity_pct": 99.95,
+          "phase2_n_cells": 2091, "phase2_false_positives": 1
+        },
+        "open_caveat": "r_Gneg (0.72) is noticeably lower than the previous Cellpose-tuned value (0.9996) and than r_Gpos here (0.94) -- the classifier correlates less well with manual counts for the Gram-negative/decolorised class under Omnipose masks. Worth investigating further (e.g. asymmetric v3/v4 tuning) before over-interpreting r_Gneg-dependent claims in the manuscript."
       }
     }
   },
