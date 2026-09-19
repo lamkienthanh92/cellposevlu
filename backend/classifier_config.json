@@ -1,21 +1,48 @@
 {
   "pipeline": "Automated Gram Classification System — Omnipose + 5-Vote Classifier",
-  "version": "2026-07 (Omnipose migration)",
-  "correction_note": "The classifier parameters below were re-derived directly from full_grid_search_20260425_104948.xlsx (433,026 combinations, global maximum of the pre-specified composite score). The values previously reported in the manuscript and coded in the pipeline (v1=15, v2_GP=1.2, v3=0.10, v4=0.30, v5=5) did not correspond to the best-scoring row in that file and have been superseded by the values below.",
+  "version": "2026-09 (geometry fix + vote-5 polarity sweep)",
+  "correction_note": "The classifier parameters below were re-derived directly from full_grid_search_20260425_104948.xlsx (433,026 combinations, global maximum of the pre-specified composite score). The values previously reported in the manuscript and coded in the pipeline (v1=15, v2_GP=1.2, v3=0.10, v4=0.30, v5=5) did not correspond to the best-scoring row in that file and have been superseded by the values below. This change must be disclosed to the editor: Supplementary Tables S1.2, S1.4, S1.6 and S1.7 were computed with the superseded values and have to be recomputed.",
+  "geometry_fix_note": "Until 2026-09 the pipeline downscaled images to 1024 px before segmentation but still converted areas with the source calibration (0.1 um/px), which UNDER-estimates every area by scale^2 and every length by scale (a 2048 px source image reports a quarter of the true cell area). The resize is retained (the classifier thresholds were grid-searched on resized images, so removing it would invalidate that calibration) but the pixel size now follows the scale factor. Every area/length variable in outputs produced before this version is wrong for any source image wider or taller than 1024 px.",
+
   "segmentation": {
     "model": "omnipose_bact_phase_affinity",
     "model_type": "bact_phase_affinity",
     "fallback_model_type": "bact_phase_omni",
     "mask_threshold": -2,
     "flow_threshold": 0,
+    "cluster": true,
+    "resample": true,
+    "affinity_seg": true,
+    "niter": null,
+    "use_gpu": false,
+
+    "cellpose_diameter": 12,
+    "cellpose_flow_threshold": 0.5,
+    "cellpose_cellprob_threshold": 0.0,
+    "cellpose_note": "Used only by scripts/evaluate_segmentation.py when benchmarking against the published Cellpose 2.0 (cyto2) backend. diameter=12 reproduces the Colab script; note the manuscript text says 30, which is a discrepancy to fix in the revision.",
+
+    "pixel_size_um": 0.1,
+    "pixel_size_um_note": "Calibration of the ORIGINAL image, verified against a stage micrometer. The effective calibration after resize_if_large() is pixel_size_um / resize_scale and is recorded per image in the output.",
+
+    "resize_max_dim": 1024,
+    "resize_max_dim_note": "Set to null to segment at native resolution. Doing so changes the masks and therefore the per-cell mean colours, so the classifier grid search must be re-run if you change it.",
+
+    "min_cell_area_um2": 0.2,
+    "max_cell_area_um2": 20.0,
+    "area_filter_note": "Micrometre bounds are scale invariant and take precedence over the pixel bounds below. 0.2-20 um2 reproduces the legacy 20-2000 px filter at 0.1 um/px; re-tune against the annotated ground truth before the final run.",
     "min_cell_area_px": 20,
     "max_cell_area_px": 2000,
-    "pixel_size_um": 0.1
+
+    "lysis_area_threshold_um2": 0.5,
+    "lysis_threshold_note": "Objects below this area are counted as lysis/debris (sv3_lysis_pct, sv3_debris_count). Previously hard-coded as 0.5 and applied to mis-scaled areas."
   },
+
   "preprocessing": {
     "clahe_clip_limit": 0.03,
-    "clahe_tile_grid": [8, 8]
+    "clahe_tile_grid": [8, 8],
+    "clahe_note": "CLAHE output is NOT fed to Omnipose (which uses normalize99 on raw greyscale); it is retained for the Cellpose comparison path in backends.py so both models receive the preprocessing they were trained for."
   },
+
   "classifier": {
     "type": "five_criterion_voting",
     "reference_prototypes_rgb": {
@@ -59,49 +86,37 @@
         "value": 15,
         "weight": 1,
         "previous_value": 15,
-        "note": "Unchanged from the prior Cellpose-tuned optimum."
+        "polarity": "legacy",
+        "polarity_options": ["blue_high_is_positive", "legacy", "disabled"],
+        "polarity_note": "'legacy' reproduces the published behaviour: blue DARKER than red votes Gram-positive, which is the opposite sign to Vote 2 in the same classifier. 'blue_high_is_positive' is the physically expected sign. Leave this on 'legacy' until scripts/optimise_classifier.py has swept both polarities against manual ground truth, then adopt whichever wins and report the comparison."
       }
     },
     "calibration_history": {
       "2026-07_omnipose_regrid": {
         "date": "2026-07-24",
-        "reason": "Segmentation backend switched from Cellpose 2.3.2 (cyto2) to Omnipose (bact_phase_affinity). Per-cell average colors shift when mask boundaries change, so classifier vote thresholds tuned for Cellpose masks are not guaranteed optimal for Omnipose masks. Re-ran the full 433,026-combination grid search against Omnipose-segmented masks on the 27 S. aureus images with real manual (trained-observer) ground truth.",
-        "data_quality_notes": "First 2 grid-search attempts were invalidated by (1) the Colab script missing the resize_if_large(max_dim=1024) step that the deployed app applies before segmentation -- caused ~3x undercounting vs the app's real output for large source photos -- and (2) filenames reused across timepoints in the S. aureus set (e.g. 'BA(1)-H5' exists in both 24h and 72h with different manual counts) being silently double-matched to the same ground-truth row. Both were fixed before the final run: resize step added to match analyze_one_image() exactly; ground-truth matching assigns same-named files to timepoints by closest total-cell-count match, with a printed audit trail.",
+        "reason": "Segmentation backend switched from Cellpose 2.3.2 (cyto2) to Omnipose (bact_phase_affinity). Per-cell average colours shift when mask boundaries change, so classifier vote thresholds tuned for Cellpose masks are not guaranteed optimal for Omnipose masks. Re-ran the full 433,026-combination grid search against Omnipose-segmented masks on the 27 S. aureus images with real manual (trained-observer) ground truth.",
+        "data_quality_notes": "First 2 grid-search attempts were invalidated by (1) the Colab script missing the resize_if_large(max_dim=1024) step that the deployed app applies before segmentation and (2) filenames reused across timepoints being silently double-matched to the same ground-truth row. Both were fixed before the final run.",
         "results": {
           "n_images": 27, "total_cells": 7062,
           "composite": 0.9831, "r_Gpos": 0.9416, "r_Gneg": 0.7196,
           "MAE_Gpos": 31.4, "MAE_Gneg": 64.8,
           "bias_Gpos": -20.3, "bias_Gneg": 30.1,
-          "tie_count": 992, "tie_pct": 14.05,
-          "phase2_fpr_pct": 0.048, "phase2_specificity_pct": 99.95,
-          "phase2_n_cells": 2091, "phase2_false_positives": 1
+          "tie_count": 992, "tie_pct": 14.05
         },
-        "open_caveat": "r_Gneg (0.72) is noticeably lower than the previous Cellpose-tuned value (0.9996) and than r_Gpos here (0.94) -- the classifier correlates less well with manual counts for the Gram-negative/decolorised class under Omnipose masks. Worth investigating further (e.g. asymmetric v3/v4 tuning) before over-interpreting r_Gneg-dependent claims in the manuscript."
+        "open_caveat": "r_Gneg (0.72) is much lower than r_Gpos (0.94). Do not over-interpret r_Gneg-dependent claims."
+      },
+      "2026-09_pending": {
+        "status": "TO RUN",
+        "plan": "Re-run the grid search with (a) the corrected pixel calibration, (b) v5 polarity added as a swept parameter, and (c) a train/test split so the reported agreement is out-of-sample rather than the maximum of the search."
       }
     }
   },
+
   "grid_search": {
     "source_file": "full_grid_search_20260425_104948.xlsx",
     "raw_combinations": 433026,
     "unique_combinations_after_deduplication": 51422,
     "composite_formula": "0.40 * normalised(mean Pearson r) + 0.40 * normalised(1/MAE_total) + 0.10 * normalised(1/MAE_Gpos) + 0.10 * normalised(1/MAE_Gneg)",
-    "optimal_composite_score": 0.993222,
-    "metrics_at_optimum": {
-      "r_gram_positive": 0.9922,
-      "r_gram_negative_decolorised": 0.9996,
-      "mae_gram_positive_cells_per_image": 15.6,
-      "mae_gram_negative_cells_per_image": 9.1,
-      "mae_total_cells_per_image": 12.4,
-      "bias_gram_positive": 0.9,
-      "bias_gram_negative": -6.1
-    },
-    "parameter_sensitivity_delta": {
-      "v1_color_distance_margin": 0.243,
-      "v3_blue_darkness_threshold": 0.129,
-      "v2_gp_blue_red_ratio_min": 0.113,
-      "v4_red_darkness_threshold": 0.094,
-      "v5_channel_gap_threshold": 0.038,
-      "v2_gn_blue_red_ratio_max": 0.0001
-    }
+    "composite_caveat": "This score is optimised on the same 27 images it is reported on. Reported agreement is therefore an upper bound, not an out-of-sample estimate. scripts/optimise_classifier.py adds grouped cross-validation to address this."
   }
 }

@@ -1,0 +1,37 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite both the software and the paper."
+title: "Quantitative bright-field Gram-stain image analysis pipeline"
+abstract: >-
+  Omnipose-based segmentation pipeline extracting 90 quantitative
+  descriptors and a per-cell Gram phenotype from bright-field
+  Gram-stained micrographs, with a segmentation benchmark against
+  manual annotation.
+type: software
+license: MIT
+repository-code: "https://github.com/ORG/gram-stain-pipeline"
+version: "2026-09"
+date-released: "2026-09-19"
+authors:
+  - family-names: Pham
+    given-names: Tien Thi My
+    affiliation: "Faculty of Medical Technology, Van Lang University"
+  - family-names: Huynh
+    given-names: An Ngoc
+    affiliation: "Faculty of Medical Technology, Van Lang University"
+  - family-names: Nguyen
+    given-names: Ngu Ngoc Gia
+    affiliation: "Faculty of Medical Technology, Van Lang University"
+  - family-names: Ta
+    given-names: Ngoc Thanh Gia
+    affiliation: "Faculty of Medical Technology, Van Lang University"
+  - family-names: Lam
+    given-names: Thanh Kien
+    orcid: "https://orcid.org/0009-0003-5878-9278"
+    affiliation: "Faculty of Medical Technology, Van Lang University"
+    email: thanh.lk@vlu.edu.vn
+keywords:
+  - Gram stain
+  - Omnipose
+  - bacterial morphometry
+  - bright-field microscopy
+  - image segmentation

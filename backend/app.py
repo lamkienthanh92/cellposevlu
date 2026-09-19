@@ -66,14 +66,18 @@ def _classifier_parameters() -> dict:
         "v3": cfg.BLUE_DARKNESS_THRESHOLD,
         "v4": cfg.RED_DARKNESS_THRESHOLD,
         "v5": cfg.CHANNEL_GAP_THRESHOLD,
+        "v5_polarity": cfg.VOTE5_POLARITY,
     }
 
 
 @app.get("/")
 def health():
+    from pipeline.provenance import environment, config_fingerprint
     return {
         "status": "ok",
         "config_version": cfg.CONFIG_VERSION,
+        "config_fingerprint": config_fingerprint(cfg.as_dict()),
+        "environment": environment(),
     }
 
 
@@ -105,7 +109,10 @@ async def analyze_batch(files: List[UploadFile] = File(...)):
             img = _load_rgb(raw)
         except HTTPException:
             continue
-        results.append(analyze_one_image(img, f.filename))
+        # Batch mode skips figure rendering: building a matplotlib
+        # figure per image dominates runtime and the UI only needs one
+        # when a card is actually clicked (see /analyze).
+        results.append(analyze_one_image(img, f.filename, with_figure=False))
 
     return {
         "count": len(results),

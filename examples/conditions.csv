@@ -1,0 +1,4 @@
+filename,species,temperature,timepoint,density_class
+img001.jpg,E. coli,4-8C,0h,low
+img002.jpg,E. coli,25-30C,24h,high
+img003.jpg,S. aureus,37C,72h,high

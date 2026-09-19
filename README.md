@@ -1,104 +1,132 @@
-# Automated Gram Classification System
+# Quantitative bright-field Gram-stain image analysis
 
-Omnipose segmentation (handles both round and elongated/chained
-bacteria in one model) + 5-vote classifier, wrapped in a web app.
-Supports a single image or a whole folder of images, exports the full
-90-variable profile to Excel, and lets you click any result to inspect
-a combined original / segmentation / Gram-classification figure.
+Open-source pipeline accompanying the manuscript *"Quantitative
+bright-field characterisation of bacterial morphology and Gram-stain
+phenotype under varied storage temperatures"* (Microscopy Research and
+Technique, under revision).
 
-- `backend/` — FastAPI service (Omnipose + classifier + Excel export),
-  deployed as a Hugging Face Space using the Docker SDK.
-- `frontend/` — React (Vite) app. Choose one image or an entire folder,
-  get back per-cell counts, classification, and the full 90-variable
-  profile per image. Can be hosted anywhere static (GitHub Pages,
-  Vercel, Netlify) since it only calls the backend API.
+The pipeline segments bacterial cells in bright-field Gram-stained
+micrographs with **Omnipose**, extracts 90 quantitative descriptors per
+image across three domains, and assigns a per-cell Gram phenotype with
+a five-criterion voting classifier.
 
-## Features
+- `SV1` (30) — staining intensity and colour balance
+- `SV2` (30) — cell-wall **imaging proxies** (pixel statistics, not
+  biochemical measurements — see [Terminology](#terminology))
+- `SV3` (30) — cell morphometry and Gram-phenotype labels
 
-- **Single image or folder input** — a mode toggle switches the
-  upload panel between a single drag-and-drop image and a folder
-  picker (`webkitdirectory`) that picks up every JPG/PNG/TIFF inside.
-- **Per-image visual inspection** — every processed image (single or
-  batch) returns one combined figure: original, segmentation contours,
-  and Gram-classification contours (colored by vote outcome) side by
-  side, labeled, in a single PNG. In batch mode, click any card in the
-  results grid to open it in a modal alongside that image's own
-  90-variable breakdown.
-- **Excel export (90 variables)** — an "Export Excel" button (single
-  image or whole batch) calls `POST /export-excel`, which returns a
-  multi-sheet workbook (`Full_Data`, `SV1_Intensity_30vars`,
-  `SV2_CellWall_30vars`, `SV3_Morphology_30vars`, `Background_Info`,
-  `Summary_Statistics`) — the same layout as the original standalone
-  batch script. No re-processing: it reuses the features already
-  computed by `/analyze` or `/analyze-batch`.
+> **Status.** This repository is the revision-stage version. Results
+> produced before `classifier_config.json` version `2026-09` are
+> affected by a pixel-calibration bug — see
+> [docs/PATCH_NOTES.md](docs/PATCH_NOTES.md) before reusing any
+> previously exported spreadsheet.
 
-## How the pieces fit together
+---
+
+## Contents
 
 ```
- ┌──────────────┐   POST /analyze            ┌───────────────────────┐
- │   React app   │   POST /analyze-batch      │   FastAPI (HF Space)  │
- │ (GitHub Pages │ ─────────────────────────▶ │  Omnipose +           │
- │  / Netlify)   │   image file(s)             │  5-vote classifier    │
- │               │ ◀───────────────────────── │  + combined figure    │
- │               │   JSON result(s)            └───────────────────────┘
- │               │
- │               │   POST /export-excel  (features already in hand)
- │               │ ─────────────────────────▶  same FastAPI service
- │               │ ◀───────────────────────── .xlsx download
- └──────────────┘
+backend/pipeline/     the analysis pipeline (importable library)
+backend/app.py        FastAPI service for the web UI
+frontend/             React (Vite) front end
+scripts/              everything needed to reproduce the manuscript
+docs/                 patch notes, annotation protocol, reproduction guide
+examples/             template metadata/ground-truth CSVs
 ```
+
+## Install
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r backend/requirements.txt
+```
+
+Omnipose and its dependency chain (`cellpose_omni`, `ncolor`,
+`tifffile`) break across releases; `backend/pipeline/backends.py`
+carries two compatibility shims. **Pin your versions** — the four
+`TODO` lines in `requirements.txt` must be filled from the machine that
+produces the final results, and the output of `pip freeze` committed as
+`requirements-lock.txt`.
 
 ## Quick start
 
-### 1. Backend (local test before deploying to Hugging Face)
-
 ```bash
-cd backend
-pip install -r requirements.txt
-uvicorn app:app --reload --port 7860
+# 1. verify the installation (no Omnipose needed — pure numpy tests)
+python scripts/test_metrics.py
+
+# 2. analyse a directory of images
+python scripts/run_batch.py \
+    --images data/raw --out results/run1 \
+    --path-fields timepoint species sample_code
+
+# 3. benchmark segmentation against manual annotations
+python scripts/evaluate_segmentation.py \
+    --images gt/images --gt gt/masks --metadata examples/conditions.csv \
+    --backends omnipose:bact_phase_affinity cellpose:cyto2 \
+    --out results/benchmark
+
+# 4. re-optimise the classifier (two stages)
+python scripts/optimise_classifier.py extract --images gt/images --out cache/
+python scripts/optimise_classifier.py sweep --cache cache/ \
+    --ground-truth examples/counts.csv --cv-group medium --out results/grid
 ```
 
-### 2. Deploy backend to Hugging Face Spaces
+Full walkthrough: [docs/REPRODUCE.md](docs/REPRODUCE.md).
+Annotation protocol: [docs/ANNOTATION.md](docs/ANNOTATION.md).
 
-1. Create a new Space → SDK: **Docker** → hardware: CPU basic (free) is
-   enough; upgrade to a GPU tier later if needed.
-2. Push the contents of `backend/` to the Space's git repo (it just
-   needs the `Dockerfile` at the root of the Space).
-3. Note the Space's public URL, e.g. `https://<user>-<space>.hf.space`.
-
-### 3. Frontend
+## Web application
 
 ```bash
-cd frontend
-npm install
-cp .env.example .env      # set VITE_API_URL to your Space URL
-npm run dev
+cd backend && uvicorn app:app --reload --port 7860     # API
+cd frontend && npm install && npm run dev              # UI
 ```
 
-Build for deployment with `npm run build`; the `dist/` folder is what
-you publish to GitHub Pages / Vercel / Netlify.
+The API is deployable as a Hugging Face Space (Docker SDK); the front
+end is static and can be hosted anywhere. The web UI is for inspecting
+individual slides — **use `scripts/run_batch.py` for anything that goes
+into a paper**, because it records provenance and is scriptable.
 
-## API endpoints
+## Terminology
 
-- `GET /` — health check + config version.
-- `POST /analyze` — one image (`multipart/form-data`, field `file`) →
-  one result (counts, 90-variable `features`, `combined_image`).
-- `POST /analyze-batch` — several images (`multipart/form-data`, field
-  `files`, repeated) → `{ count, results: [...] }`, one entry per image
-  in the same shape as `/analyze`. Non-image files picked up by the
-  folder selector (e.g. `.DS_Store`) are skipped silently.
-- `POST /export-excel` — JSON body `{ "rows": [{ "filename", "features" }, ...] }`
-  → streams back the `.xlsx` workbook described above.
+Every `SV2` variable is computed from pixel intensities, gradients and
+distance transforms. None is a direct biochemical, structural or
+biophysical measurement of the bacterial cell wall. The historical
+names are retained for continuity with earlier outputs, with neutral
+aliases emitted alongside them:
 
-## Classifier parameters
+| historical name | neutral alias | what it actually is |
+|---|---|---|
+| `sv2_peptidoglycan_score` | `sv2_blue_retention_index` | 3 × (background blue − mean cell blue), clipped 0–100 |
+| `sv2_wall_strength_index` | `sv2_composite_wall_index` | mean of the blue-retention index and the intact-cell percentage |
+| `sv3_lysis_pct` | `sv3_subthreshold_object_pct` | fraction of segmented objects below 0.5 µm² |
 
-Current parameters (`backend/classifier_config.json`) reflect the
-corrected grid-search optimum.
+Prefer the neutral names in new text.
 
-## Segmentation backend
+## Known limitations
 
-Segmentation runs on [Omnipose](https://omnipose.readthedocs.io/)
-(`bact_phase_affinity`, fallback `bact_phase_omni`), which handles
-both round and elongated/chained bacteria in one model. The 5-vote
-Gram classifier reads per-cell average color only, independent of
-which model produced the mask.
+- Segmentation accuracy has not yet been validated against manual
+  annotations for every experimental condition. `scripts/evaluate_segmentation.py`
+  exists to produce that evidence; until it has been run, treat all
+  downstream morphometry as provisional.
+- The classifier's published agreement figures were obtained by
+  selecting the best of 433,026 combinations on the same 27 images
+  they are reported on. Use `--cv-group` to obtain an out-of-sample
+  estimate and report that instead.
+- Vote 5 of the classifier has an internal sign inconsistency with
+  Vote 2. Both polarities are implemented; the default reproduces the
+  published behaviour. See `docs/PATCH_NOTES.md` §2.
+- Agreement for the decolorised/Gram-negative class is substantially
+  weaker than for the Gram-positive class (r ≈ 0.72 vs 0.94 under
+  Omnipose masks). Do not over-interpret Gram-negative counts.
+- Two reference strains, single laboratory, single microscope.
+
+## Citing
+
+See `CITATION.cff`. Cellpose/Omnipose should be cited separately:
+Stringer *et al.* (2021) *Nat Methods*; Cutler *et al.* (2022)
+*Nat Methods*.
+
+## Licence
+
+Code: MIT (`LICENSE`). Documentation and derived data tables:
+CC BY 4.0. Omnipose and Cellpose carry their own licences.
