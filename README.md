@@ -154,7 +154,9 @@ biochemical measurements, and nothing in this repository measures peptidoglycan.
 
 ## Data and citation
 
-Data deposit: <https://doi.org/10.5281/zenodo.23062634>
+Data deposit: <https://doi.org/10.5281/zenodo.23062633> — always the current version. These results are in <https://doi.org/10.5281/zenodo.24990398>, configuration 2026-10a, fingerprint cb040e374115.
+
+Browser interface: <https://cellposevlu.netlify.app> · analysis service: <https://thanhlk-cellposevlu.hf.space>
 
 Cite via [CITATION.cff](CITATION.cff).
 

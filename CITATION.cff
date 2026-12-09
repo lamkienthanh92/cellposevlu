@@ -8,8 +8,8 @@ abstract: >-
   against 13,427 hand-drawn cell outlines.
 type: software
 license: MIT
-repository-code: "https://github.com/ORG/gram-stain-pipeline"
-url: "https://doi.org/10.5281/zenodo.23062634"
+repository-code: "https://github.com/lamkienthanh92/cellposevlu"
+url: "https://doi.org/10.5281/zenodo.24990398"
 version: "2026-10a"
 date-released: "2026-12-08"
 authors:

@@ -71,7 +71,12 @@ the repository is enough; no manual build command is needed.
 |---|---|
 | Base directory | `frontend` |
 | Build command | `npm ci && npm run build` |
-| Publish directory | `frontend/dist` |
+| Publish directory | `dist` |
+
+The publish path is resolved **relative to the base directory**, not to the
+repository root. `frontend/dist` with `base = "frontend"` resolves to
+`frontend/frontend/dist`, and the deploy fails with *Deploy directory does not
+exist* after a build that otherwise succeeded.
 
 Set one environment variable in **Site configuration → Environment variables**:
 
@@ -98,7 +103,7 @@ citable snapshot. They are not substitutes: a reviewer needs a DOI that cannot
 change, and a maintainer needs a history that can.
 
 For a new version, open the existing record
-(<https://doi.org/10.5281/zenodo.23062634>) and choose **New version**. The
+(<https://doi.org/10.5281/zenodo.24990398>, concept DOI <https://doi.org/10.5281/zenodo.23062633>) and choose **New version**. The
 concept DOI stays the same and resolves to the newest version; each version
 also gets its own DOI. Do not create a fresh record — that would mint an
 unrelated DOI and leave the manuscript citing a stale deposit.

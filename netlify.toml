@@ -12,6 +12,9 @@
 [build]
   base    = "frontend"
   command = "npm ci && npm run build"
+  # Relative to base, not to the repository root: with base = "frontend",
+  # "frontend/dist" resolves to frontend/frontend/dist and the deploy fails
+  # after a build that otherwise succeeded.
   publish = "dist"
 
 [build.environment]
