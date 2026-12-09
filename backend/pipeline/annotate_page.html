@@ -1,0 +1,206 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hand annotation — Gram-stain segmentation</title>
+<style>
+:root{--ink:#1f2a33;--muted:#6b7780;--line:#dfe3e6;--bg:#f6f7f8;--acc:#2f4858;--ok:#2e7d32;--warn:#b26a00}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+header{background:var(--acc);color:#fff;padding:14px 22px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+header h1{font-size:18px;margin:0;font-weight:600}header .sub{opacity:.8;font-size:13px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;padding:18px 22px;max-width:1400px;margin:auto}
+@media(max-width:1000px){main{grid-template-columns:1fr}}
+.card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.card h2{font-size:14px;margin:0 0 10px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+#stage{position:relative;display:inline-block;touch-action:none;cursor:crosshair;border:1px solid var(--line);background:#eee}
+#cv{display:block}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+button{font:inherit;padding:8px 14px;border:1px solid var(--line);background:#fff;border-radius:6px;cursor:pointer}
+button:hover{background:#f0f2f3}button.primary{background:var(--acc);color:#fff;border-color:var(--acc)}
+button.on{background:#fde2e2;border-color:#e59a9a}button:disabled{opacity:.45;cursor:not-allowed}
+.meta{font-size:13px;color:var(--muted)}.big{font-size:22px;font-weight:600}
+.rule{background:#fff8e6;border:1px solid #f0d58a;border-radius:6px;padding:10px 12px;font-size:13px}
+.lock{background:#e8f4ea;border:1px solid #b5d8ba;border-radius:6px;padding:10px 12px;font-size:13px;display:none}
+table{border-collapse:collapse;width:100%;font-size:12.5px}th,td{border-bottom:1px solid var(--line);padding:5px 6px;text-align:right}
+th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-weight:600}
+#result img{max-width:100%;border:1px solid var(--line);margin-top:8px}
+.legend span{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 10px;vertical-align:middle}
+input[type=text]{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:6px;width:100%}
+.queue{max-height:180px;overflow:auto;font-size:12.5px}.queue div{padding:3px 0;border-bottom:1px dashed var(--line)}
+.queue .done{color:var(--ok)}.queue .cur{font-weight:600}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid #ccc;border-top-color:var(--acc);border-radius:50%;animation:s .8s linear infinite;vertical-align:middle}
+@keyframes s{to{transform:rotate(360deg)}}
+</style></head><body>
+<header><h1>Hand annotation</h1><span class="sub">Outline each cell by hand; scored against Omnipose on submission</span></header>
+<main>
+<section>
+  <div class="card">
+    <div class="rule"><b>The Omnipose segmentation is hidden while you draw.</b> Seeing it would bias the outlines toward the algorithm and inflate the measured accuracy. After you press <b>Score</b>, the drawing is locked and the comparison is shown.</div>
+    <div class="lock" id="lockmsg">Scored. This annotation is now locked. Press <b>Next image</b>.</div>
+    <div class="tools">
+      <button id="bUndo">Undo</button>
+      <button id="bDel">Delete mode</button>
+      <button id="bClear">Clear all</button>
+      <span style="flex:1"></span>
+      <button id="bScore" class="primary" disabled>Score</button>
+      <button id="bNext" disabled>Next image</button>
+    </div>
+    <div id="stage"><canvas id="cv" width="760" height="760"></canvas></div>
+    <p class="meta" id="info">Select images in the right-hand panel to begin.</p>
+    <p class="meta">Press and drag to trace the outline of one cell; release to close it. A stylus works too.</p>
+  </div>
+  <div class="card" id="result" style="margin-top:18px;display:none">
+    <h2>Result for this image</h2>
+    <div id="rtxt"></div>
+    <div class="legend meta">Left: hand <span style="background:#e62828"></span>· Centre: Omnipose <span style="background:#28c83c"></span>· Right: overlay, coincident edges <span style="background:#ffdc00"></span></div>
+    <img id="rimg" alt="">
+  </div>
+</section>
+<aside>
+  <div class="card">
+    <h2>Annotator</h2>
+    <input type="text" id="who" placeholder="Annotator name or ID">
+    <p class="meta">Two annotators opening the same image receive the identical crop, so inter-annotator agreement can be measured.</p>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <h2>Images</h2>
+    <input type="file" id="files" multiple accept="image/*">
+    <div class="queue" id="queue" style="margin-top:8px"></div>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <h2>Annotation rules</h2>
+    <p class="meta" style="margin:0">
+    • Outline <b>every</b> cell with a visible boundary, including decolorised cells. A missed cell makes a correct Omnipose detection count as a false positive.<br>
+    • Cells touching the crop edge: optional. They are excluded from both sides before scoring.<br>
+    • Clusters: outline <b>each cell</b> separately.<br>
+    • Small fragments: outline them too, as separate objects.<br>
+    • Objects you are unsure are cells: skip them.</p>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <h2>Summary</h2>
+    <div id="summary" class="meta">No images scored yet.</div>
+    <div class="tools"><button id="bCsv">Download CSV</button><button id="bJson">Download outlines (JSON)</button><button id="bReset">Reset</button></div>
+  </div>
+</aside>
+</main>
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const $=id=>document.getElementById(id);
+const KEY='handmask_v1';
+let store=JSON.parse(localStorage.getItem(KEY)||'{"results":[],"annotations":[]}');
+let queue=[],qi=-1,cur=null,polys=[],drawing=null,delMode=false,locked=false,img=new Image(),S=1;
+$('who').value=localStorage.getItem(KEY+'_who')||'';
+$('who').oninput=()=>localStorage.setItem(KEY+'_who',$('who').value);
+
+function save(){try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){}}
+function renderQueue(){$('queue').innerHTML=queue.map((f,i)=>{
+  const done=store.results.some(r=>r.filename===f.name&&r.annotator===$('who').value);
+  return `<div class="${i===qi?'cur':''} ${done?'done':''}">${done?'✓ ':''}${f.name}</div>`}).join('')}
+function renderSummary(){
+  const R=store.results;if(!R.length){$('summary').textContent='No images scored yet.';return}
+  const by={};R.forEach(r=>{(by[r.species]=by[r.species]||[]).push(r)});
+  const med=a=>{a=a.filter(x=>isFinite(x)).sort((x,y)=>x-y);if(!a.length)return NaN;const m=a.length>>1;return a.length%2?a[m]:(a[m-1]+a[m])/2};
+  let h='<table><tr><th>Species</th><th>Images</th><th>Hand cells</th><th>F1@0.5</th><th>IoU</th><th>Merged</th><th>Split</th></tr>';
+  for(const sp in by){const g=by[sp];h+=`<tr><td>${sp}</td><td>${g.length}</td><td>${g.reduce((s,r)=>s+r.n_gt,0)}</td>
+   <td>${med(g.map(r=>r['f1@0.50'])).toFixed(3)}</td><td>${med(g.map(r=>r.mean_iou_matched)).toFixed(3)}</td>
+   <td>${g.reduce((s,r)=>s+(r.merged_pred_objects||0),0)}</td><td>${g.reduce((s,r)=>s+(r.split_gt_objects||0),0)}</td></tr>`}
+  $('summary').innerHTML=h+'</table>'}
+function draw(){
+  ctx.clearRect(0,0,cv.width,cv.height);
+  if(cur)ctx.drawImage(img,0,0,cv.width,cv.height);
+  polys.forEach((p,i)=>{ctx.beginPath();p.forEach(([x,y],j)=>j?ctx.lineTo(x*S,y*S):ctx.moveTo(x*S,y*S));ctx.closePath();
+    ctx.fillStyle='rgba(230,40,40,.18)';ctx.fill();ctx.lineWidth=1.6;ctx.strokeStyle='#e62828';ctx.stroke();
+    const cx=p.reduce((s,q)=>s+q[0],0)/p.length*S,cy=p.reduce((s,q)=>s+q[1],0)/p.length*S;
+    ctx.fillStyle='#7a0f0f';ctx.font='11px system-ui';ctx.fillText(i+1,cx-4,cy+4)});
+  if(drawing&&drawing.length>1){ctx.beginPath();drawing.forEach(([x,y],j)=>j?ctx.lineTo(x*S,y*S):ctx.moveTo(x*S,y*S));
+    ctx.lineWidth=1.6;ctx.strokeStyle='#1f6fd1';ctx.stroke()}
+  $('bScore').disabled=locked||!polys.length;
+  if(cur)$('info').innerHTML=`<b>${cur.filename}</b> · ${cur.species} · crop ${cur.crop.size}×${cur.crop.size} px · <span class="big">${polys.length}</span> cells outlined`}
+function pt(e){const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*(cv.width/r.width)/S,(e.clientY-r.top)*(cv.height/r.height)/S]}
+function inside(p,[x,y]){let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const[xi,yi]=p[i],[xj,yj]=p[j];
+  if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi))c=!c}return c}
+function area(p){let a=0;for(let i=0,j=p.length-1;i<p.length;j=i++)a+=(p[j][0]+p[i][0])*(p[j][1]-p[i][1]);return Math.abs(a/2)}
+cv.addEventListener('pointerdown',e=>{if(!cur||locked)return;cv.setPointerCapture(e.pointerId);const q=pt(e);
+  if(delMode){for(let i=polys.length-1;i>=0;i--)if(inside(polys[i],q)){polys.splice(i,1);break}draw();return}
+  drawing=[q]});
+cv.addEventListener('pointermove',e=>{if(!drawing)return;const q=pt(e),l=drawing[drawing.length-1];
+  if(Math.hypot(q[0]-l[0],q[1]-l[1])*S>=1.5){drawing.push(q);draw()}});
+cv.addEventListener('pointerup',()=>{if(!drawing)return;
+  if(drawing.length>=4&&area(drawing)>=4)polys.push(drawing.map(([x,y])=>[+x.toFixed(2),+y.toFixed(2)]));
+  drawing=null;draw()});
+$('bUndo').onclick=()=>{if(!locked){polys.pop();draw()}};
+$('bClear').onclick=()=>{if(!locked&&polys.length&&confirm('Clear all outlines on this image?')){polys=[];draw()}};
+$('bDel').onclick=()=>{delMode=!delMode;$('bDel').classList.toggle('on',delMode);$('bDel').textContent=delMode?'Deleting (click a cell)':'Delete mode'};
+// ---- network: every request can fail, time out, or be superseded ----
+let reqId=0,ticker=null;
+function tick(el,label){clearInterval(ticker);const t0=Date.now();
+  const f=()=>{$(el).innerHTML=`<span class="spin"></span> ${label} <span class="meta">${Math.round((Date.now()-t0)/1000)} s</span>`};
+  f();ticker=setInterval(f,1000)}
+function stopTick(){clearInterval(ticker);ticker=null}
+async function postJSON(url,fd,ms){
+  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),ms);
+  try{
+    const r=await fetch(url,{method:'POST',body:fd,signal:ctl.signal});
+    if(!r.ok){let detail='';try{detail=(await r.json()).detail||''}catch(_){}
+      throw new Error('server returned '+r.status+(detail?' — '+detail:''))}
+    return await r.json();
+  }catch(e){
+    if(e.name==='AbortError')throw new Error('no response after '+Math.round(ms/1000)+' s');
+    if(e instanceof TypeError)throw new Error('network error — the service may be restarting');
+    throw e;
+  }finally{clearTimeout(timer)}}
+function fail(el,msg,retry){stopTick();
+  $(el).innerHTML=`<span style="color:#b00020">${msg}</span> <button type="button" id="${el}Retry">Retry</button>`;
+  $(el+'Retry').onclick=retry}
+
+// Reset the input so choosing the same file again still fires 'change'
+// (browsers suppress the event when the value is unchanged).
+$('files').onchange=e=>{queue=[...e.target.files];e.target.value='';qi=-1;renderQueue();next()};
+function next(){
+  qi++;locked=false;polys=[];cur=null;$('result').style.display='none';$('lockmsg').style.display='none';
+  $('bNext').disabled=true;draw();renderQueue();
+  if(qi>=queue.length){stopTick();$('info').textContent='All images in the list are done.';return}
+  loadCrop()}
+async function loadCrop(){
+  const my=++reqId;cur=null;draw();tick('info','Loading crop…');
+  const fd=new FormData();fd.append('file',queue[qi]);
+  let d;
+  try{d=await postJSON('/annotate/crop',fd,90000)}
+  catch(e){if(my===reqId)fail('info','Could not load the crop: '+e.message+'.',loadCrop);return}
+  if(my!==reqId)return;                       // a newer request replaced this one
+  const im=new Image();
+  im.onload=()=>{if(my!==reqId)return;stopTick();cur=d;img=im;
+    S=Math.min(760/cur.crop.size,3.2);cv.width=cv.height=Math.round(cur.crop.size*S);draw()};
+  im.onerror=()=>{if(my===reqId)fail('info','The crop was received but could not be displayed.',loadCrop)};
+  im.src='data:image/png;base64,'+d.png_b64}
+$('bNext').onclick=next;
+$('bScore').onclick=()=>{
+  if(!$('who').value.trim()){alert('Enter the annotator name first.');return}
+  if(!confirm(`Score ${polys.length} cells? The annotation will be locked afterwards.`))return;
+  scoreNow()};
+async function scoreNow(){
+  locked=true;draw();$('bScore').disabled=true;$('result').style.display='block';
+  tick('rtxt','Omnipose is segmenting the full image (usually 15–30 s, up to a minute the first time)…');
+  const fd=new FormData();fd.append('file',queue[qi]);fd.append('polygons',JSON.stringify(polys));fd.append('annotator',$('who').value.trim());
+  let d;
+  try{d=await postJSON('/annotate/score',fd,300000)}
+  catch(e){
+    // Omnipose output was never shown, so unlocking does not break blinding.
+    locked=false;draw();fail('rtxt','Scoring failed: '+e.message+'. Your outlines are kept.',scoreNow);return}
+  stopTick();
+  const m=d.metrics;
+  store.results=store.results.filter(x=>!(x.filename===m.filename&&x.annotator===m.annotator));store.results.push(m);
+  store.annotations=store.annotations.filter(x=>!(x.filename===m.filename&&x.annotator===m.annotator));
+  store.annotations.push({filename:m.filename,annotator:m.annotator,species:m.species,crop:{x:m.crop_x,y:m.crop_y,size:m.crop_size},polygons:polys,saved:new Date().toISOString()});
+  save();$('lockmsg').style.display='block';$('bNext').disabled=false;
+  const f=v=>(v==null||!isFinite(v))?'–':(+v).toFixed(3);
+  $('rtxt').innerHTML=`<table><tr><th>Hand cells</th><th>Omnipose</th><th>Precision</th><th>Recall</th><th>F1@0.5</th><th>Mean IoU</th><th>AP</th><th>Merged</th><th>Split</th></tr>
+   <tr><td>${m.n_gt}</td><td>${m.n_pred}</td><td>${f(m['precision@0.50'])}</td><td>${f(m['recall@0.50'])}</td><td>${f(m['f1@0.50'])}</td>
+   <td>${f(m.mean_iou_matched)}</td><td>${f(m.ap_mean)}</td><td>${m.merged_pred_objects}</td><td>${m.split_gt_objects}</td></tr></table>
+   <p class="meta">Mean area bias: ${f(m.mean_area_bias_um2)} µm² · excluded as touching the crop edge: ${m.gt_dropped_border} hand outlines, ${m.pred_dropped_border} Omnipose masks.</p>`;
+  $('rimg').src='data:image/png;base64,'+d.overlay_png_b64;renderQueue();renderSummary()};
+function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click()}
+$('bCsv').onclick=()=>{const R=store.results;if(!R.length)return;const k=[...new Set(R.flatMap(Object.keys))];
+  dl('hand_mask_results.csv',[k.join(','),...R.map(r=>k.map(c=>r[c]??'').join(','))].join('\n'),'text/csv')};
+$('bJson').onclick=()=>dl('hand_mask_annotations.json',JSON.stringify(store.annotations,null,1),'application/json');
+$('bReset').onclick=()=>{if(confirm('Delete all results and outlines stored in this browser? Download the CSV and JSON first.')){store={results:[],annotations:[]};save();renderSummary();renderQueue()}};
+renderSummary();
+</script></body></html>

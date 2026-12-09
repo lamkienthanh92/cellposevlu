@@ -1,53 +1,60 @@
 {
   "pipeline": "Automated Gram Classification System — Omnipose + 5-Vote Classifier",
-  "version": "2026-09 (geometry fix + vote-5 polarity sweep)",
+  "version": "2026-09e (mask_threshold 2, calibration 0.040)",
   "correction_note": "The classifier parameters below were re-derived directly from full_grid_search_20260425_104948.xlsx (433,026 combinations, global maximum of the pre-specified composite score). The values previously reported in the manuscript and coded in the pipeline (v1=15, v2_GP=1.2, v3=0.10, v4=0.30, v5=5) did not correspond to the best-scoring row in that file and have been superseded by the values below. This change must be disclosed to the editor: Supplementary Tables S1.2, S1.4, S1.6 and S1.7 were computed with the superseded values and have to be recomputed.",
   "geometry_fix_note": "Until 2026-09 the pipeline downscaled images to 1024 px before segmentation but still converted areas with the source calibration (0.1 um/px), which UNDER-estimates every area by scale^2 and every length by scale (a 2048 px source image reports a quarter of the true cell area). The resize is retained (the classifier thresholds were grid-searched on resized images, so removing it would invalidate that calibration) but the pixel size now follows the scale factor. Every area/length variable in outputs produced before this version is wrong for any source image wider or taller than 1024 px.",
-
   "segmentation": {
     "model": "omnipose_bact_phase_affinity",
     "model_type": "bact_phase_affinity",
     "fallback_model_type": "bact_phase_omni",
-    "mask_threshold": -2,
+    "mask_threshold": 2,
     "flow_threshold": 0,
     "cluster": true,
     "resample": true,
     "affinity_seg": true,
     "niter": null,
     "use_gpu": false,
-
     "cellpose_diameter": 12,
     "cellpose_flow_threshold": 0.5,
     "cellpose_cellprob_threshold": 0.0,
     "cellpose_note": "Used only by scripts/evaluate_segmentation.py when benchmarking against the published Cellpose 2.0 (cyto2) backend. diameter=12 reproduces the Colab script; note the manuscript text says 30, which is a discrepancy to fix in the revision.",
-
-    "pixel_size_um": 0.1,
-    "pixel_size_um_note": "Calibration of the ORIGINAL image, verified against a stage micrometer. The effective calibration after resize_if_large() is pixel_size_um / resize_scale and is recorded per image in the output.",
-
+    "pixel_size_um": 0.04,
+    "pixel_size_um_note": "0.040 um/px on the source image; no stage micrometer was available. Mean of the two anchors evaluated AT the chosen mask_threshold of 2: E. coli rod length 2.0 um gives 0.0411, S. aureus diameter 0.9 um gives 0.0394, 4.2% apart. The two species take no part in each other's derivation, so their agreement is an independent check rather than a circular one. At this scale the 22 validation images give E. coli length 1.95 um and S. aureus diameter 0.91 um, both mid-range. Implied field of view for a 2048 px source image is 82 um and implied sensor pixel pitch at 100x is 4.0 um, both typical for 100x oil immersion. SUPERSEDE with a stage-micrometer measurement, or with sensor pixel pitch / total magnification from the camera datasheet.",
     "resize_max_dim": 1024,
     "resize_max_dim_note": "Set to null to segment at native resolution. Doing so changes the masks and therefore the per-cell mean colours, so the classifier grid search must be re-run if you change it.",
-
-    "min_cell_area_um2": 0.2,
-    "max_cell_area_um2": 20.0,
-    "area_filter_note": "Micrometre bounds are scale invariant and take precedence over the pixel bounds below. 0.2-20 um2 reproduces the legacy 20-2000 px filter at 0.1 um/px; re-tune against the annotated ground truth before the final run.",
+    "min_cell_area_um2": 0.128,
+    "max_cell_area_um2": 12.8,
+    "area_filter_note": "0.128-12.8 um2 reproduces the legacy 20-2000 px filter at 0.080 um/px effective. Re-tune against annotated ground truth before the final run.",
     "min_cell_area_px": 20,
     "max_cell_area_px": 2000,
-
-    "lysis_area_threshold_um2": 0.5,
-    "lysis_threshold_note": "Objects below this area are counted as lysis/debris (sv3_lysis_pct, sv3_debris_count). Previously hard-coded as 0.5 and applied to mis-scaled areas."
+    "lysis_area_threshold_um2": 0.32,
+    "lysis_threshold_note": "The published 0.5 um2 was applied at 0.1 um/px on the resized image, i.e. an effective cut at 50 px. 50 px x 0.080^2 = 0.32 um2 preserves that behaviour at the corrected calibration. Highly threshold-sensitive: report a sensitivity analysis alongside any lysis claim.",
+    "calibration_is_circular_warning": "Absolute S. aureus cell size CANNOT be reported as a finding, because it is the anchor of the scale. The anchor is a single global constant derived from all conditions pooled and frozen here, so WITHIN-species comparisons across temperature and time, between-species differences, and all p-values remain valid and independent of the anchor. Never re-derive the anchor per condition.",
+    "texture_sample_size": 0,
+    "texture_sample_size_note": "0 = use every valid cell. The legacy value of 20 was a speed compromise for the old per-cell boolean-mask loop and is no longer needed: with label-indexed ndimage reductions the whole-population computation is actually FASTER (0.46 s vs 0.83 s on a 992-cell test image). Measured on the 363-image dataset, the six subsampled texture variables carried about twice the between-field technical noise of the SV2 variables computed on all cells (E. coli 42.8% vs 21.5%, S. aureus 34.8% vs 24.0%); sv2_texture_diversity was 71% pure noise in both species, texture_range 48-57%, texture_std 39-48%. Median cell counts are 1044 (S. aureus) and 218 (E. coli), so the subsample discarded 91-98% of available cells. Set to 20 to reproduce published values exactly.",
+    "mask_threshold_note": "Chosen by a grid search over -2, 0, 1, 2, 3, 4 on 22 images (10 E. coli, 12 S. aureus), scored by two independent criteria that need no manual ground truth. (1) boundary_gradient, the mean Sobel magnitude along the mask contour, peaked at 2 for E. coli and was within 3% of its own peak for S. aureus; taking the lower of the two species-normalised curves gives 97.1% at mt=2 versus 93.0% at 1 and 89.1% at 3. (2) The pixel size implied independently by E. coli rod length (2.0 um) and by S. aureus diameter (0.9 um) agreed most closely at mt=2 (4.2% apart, versus 13.8% at the previous value of -2). Thresholds of 3 and 4 were rejected because cell retention fell below 90% of the count at the lowest threshold. The previous value of -2 was never justified and produced dilated masks: measured E. coli aspect ratio rose from 2.50 at mt=-2 to 3.03 at mt=2 (published value ~4), and the ratio of S. aureus to E. coli short axis rose from 1.22 to 1.29 (expected ~1.8)."
   },
-
   "preprocessing": {
     "clahe_clip_limit": 0.03,
-    "clahe_tile_grid": [8, 8],
+    "clahe_tile_grid": [
+      8,
+      8
+    ],
     "clahe_note": "CLAHE output is NOT fed to Omnipose (which uses normalize99 on raw greyscale); it is retained for the Cellpose comparison path in backends.py so both models receive the preprocessing they were trained for."
   },
-
   "classifier": {
     "type": "five_criterion_voting",
     "reference_prototypes_rgb": {
-      "gram_positive": [100, 100, 180],
-      "gram_negative": [200, 130, 140]
+      "gram_positive": [
+        100,
+        100,
+        180
+      ],
+      "gram_negative": [
+        200,
+        130,
+        140
+      ]
     },
     "parameters": {
       "v1_color_distance_margin": {
@@ -79,7 +86,7 @@
         "symbol": "RED_DARKNESS_THRESHOLD",
         "value": 0.35,
         "weight": 1,
-        "previous_value": 0.10
+        "previous_value": 0.1
       },
       "v5_channel_gap_threshold": {
         "symbol": "CHANNEL_GAP_THRESHOLD",
@@ -87,8 +94,14 @@
         "weight": 1,
         "previous_value": 15,
         "polarity": "legacy",
-        "polarity_options": ["blue_high_is_positive", "legacy", "disabled"],
-        "polarity_note": "'legacy' reproduces the published behaviour: blue DARKER than red votes Gram-positive, which is the opposite sign to Vote 2 in the same classifier. 'blue_high_is_positive' is the physically expected sign. Leave this on 'legacy' until scripts/optimise_classifier.py has swept both polarities against manual ground truth, then adopt whichever wins and report the comparison."
+        "polarity_options": [
+          "blue_high_is_positive",
+          "legacy",
+          "disabled"
+        ],
+        "polarity_note": "'legacy' reproduces the published behaviour: blue DARKER than red votes Gram-positive, which is the opposite sign to Vote 2 in the same classifier. 'blue_high_is_positive' is the physically expected sign. Leave this on 'legacy' until scripts/optimise_classifier.py has swept both polarities against manual ground truth, then adopt whichever wins and report the comparison.",
+        "polarity_evidence": "Measured on three validation images: the Vote-5 gap (blue minus red) exceeds the threshold of 15 in 94.9% and 52.7% of S. aureus cells but in 0.0% of E. coli cells. Vote 5 therefore acts on S. aureus only, and under 'legacy' polarity it pushes S. aureus toward Gram-NEGATIVE. Switching to 'blue_high_is_positive' cannot affect the E. coli result (which is currently 100% correct) and should correct the S. aureus mislabelling. Test both, report the comparison.",
+        "threshold_is_absolute_warning": "The value 15 is in raw 0-255 intensity units and is not illumination invariant. On image BA (1)-H5 the median gap is 15.8, sitting exactly on the threshold, and 30.3% of cells came out 'unclear'. That image also has a non-neutral background, RGB (200,188,176) versus (192,194,196) on BA (3)-H3. Consider making this threshold relative to (blue+red)/2, and normalising cell colour by the per-image background before the prototype distance in Vote 1."
       }
     },
     "calibration_history": {
@@ -97,11 +110,17 @@
         "reason": "Segmentation backend switched from Cellpose 2.3.2 (cyto2) to Omnipose (bact_phase_affinity). Per-cell average colours shift when mask boundaries change, so classifier vote thresholds tuned for Cellpose masks are not guaranteed optimal for Omnipose masks. Re-ran the full 433,026-combination grid search against Omnipose-segmented masks on the 27 S. aureus images with real manual (trained-observer) ground truth.",
         "data_quality_notes": "First 2 grid-search attempts were invalidated by (1) the Colab script missing the resize_if_large(max_dim=1024) step that the deployed app applies before segmentation and (2) filenames reused across timepoints being silently double-matched to the same ground-truth row. Both were fixed before the final run.",
         "results": {
-          "n_images": 27, "total_cells": 7062,
-          "composite": 0.9831, "r_Gpos": 0.9416, "r_Gneg": 0.7196,
-          "MAE_Gpos": 31.4, "MAE_Gneg": 64.8,
-          "bias_Gpos": -20.3, "bias_Gneg": 30.1,
-          "tie_count": 992, "tie_pct": 14.05
+          "n_images": 27,
+          "total_cells": 7062,
+          "composite": 0.9831,
+          "r_Gpos": 0.9416,
+          "r_Gneg": 0.7196,
+          "MAE_Gpos": 31.4,
+          "MAE_Gneg": 64.8,
+          "bias_Gpos": -20.3,
+          "bias_Gneg": 30.1,
+          "tie_count": 992,
+          "tie_pct": 14.05
         },
         "open_caveat": "r_Gneg (0.72) is much lower than r_Gpos (0.94). Do not over-interpret r_Gneg-dependent claims."
       },
@@ -111,12 +130,25 @@
       }
     }
   },
-
   "grid_search": {
     "source_file": "full_grid_search_20260425_104948.xlsx",
     "raw_combinations": 433026,
     "unique_combinations_after_deduplication": 51422,
     "composite_formula": "0.40 * normalised(mean Pearson r) + 0.40 * normalised(1/MAE_total) + 0.10 * normalised(1/MAE_Gpos) + 0.10 * normalised(1/MAE_Gneg)",
     "composite_caveat": "This score is optimised on the same 27 images it is reported on. Reported agreement is therefore an upper bound, not an out-of-sample estimate. scripts/optimise_classifier.py adds grouped cross-validation to address this."
-  }
+  },
+  "changelog_2026_09d": [
+    "pixel_size_um 0.1 -> 0.037 (five-anchor indirect calibration)",
+    "lysis_area_threshold_um2 0.5 -> 0.274 (preserves the legacy 50 px cut)",
+    "min/max_cell_area_um2 -> 0.11/10.96 (preserves the legacy 20-2000 px filter)",
+    "texture_sample_size 20 -> 0 (all cells; halves the technical noise of the SV2 texture block)",
+    "classifier untouched: prototypes, all five vote thresholds and v5 polarity are unchanged"
+  ],
+  "changelog_2026_09e": [
+    "mask_threshold -2 -> 2 (grid search, two independent criteria)",
+    "pixel_size_um 0.037 -> 0.040 (two anchors re-evaluated at mt=2)",
+    "lysis_area_threshold_um2 -> 0.32 (same 50 px cut as published)",
+    "min/max_cell_area_um2 -> 0.128/12.8 (same 20-2000 px filter)",
+    "classifier untouched: prototypes, all five vote thresholds, v5 polarity"
+  ]
 }

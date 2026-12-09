@@ -60,6 +60,11 @@ MAX_CELL_AREA_PX = SEG.get("max_cell_area_px", 2000)
 AREA_FILTER_UNIT = "um2" if (MIN_CELL_AREA_UM2 is not None
                              and MAX_CELL_AREA_UM2 is not None) else "px"
 
+# Cells sampled for the SV2 texture block. 0 = use every valid cell,
+# which is both cheaper (label-indexed reductions) and far more precise
+# than the legacy subsample of 20.
+TEXTURE_SAMPLE_SIZE = SEG.get("texture_sample_size", 0)
+
 # Objects below this true area count as lysis/debris.
 LYSIS_AREA_THRESHOLD_UM2 = float(SEG.get("lysis_area_threshold_um2", 0.5))
 
@@ -159,6 +164,7 @@ def as_dict():
         "min_cell_area_px": MIN_CELL_AREA_PX,
         "max_cell_area_px": MAX_CELL_AREA_PX,
         "lysis_area_threshold_um2": LYSIS_AREA_THRESHOLD_UM2,
+        "texture_sample_size": TEXTURE_SAMPLE_SIZE,
         "clahe_clip_limit": CLAHE_CLIP_LIMIT,
         "use_gpu": USE_GPU,
         "v1_color_distance_margin": COLOR_DISTANCE_UNCLEAR_MARGIN,

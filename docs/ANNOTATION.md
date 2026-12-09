@@ -1,5 +1,14 @@
 # Ground-truth annotation protocol
 
+> **Easiest route: the web tool.** Open `https://<space>.hf.space/annotate`,
+> enter your name, select the images, and outline each cell by dragging.
+> The Omnipose result stays hidden until you press *Score*; the
+> drawing then locks and the comparison appears. Crops are a fixed
+> function of the filename, so a second annotator on the same image
+> gets the identical region. Results and the drawn outlines download as
+> CSV and JSON. The rest of this document still applies to the
+> annotation rules themselves.
+
 This is the input `scripts/evaluate_segmentation.py` needs. Without
 it there is no answer to Reviewer 1, so it is worth doing carefully
 once rather than twice.

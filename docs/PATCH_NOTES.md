@@ -1,5 +1,10 @@
 # Patch notes — cellposevlu (Omnipose) pipeline
 
+> Config `2026-09e`: `mask_threshold` −2 → 2, `pixel_size_um` 0.1 →
+> 0.040, lysis threshold → 0.32 µm², area filter → 0.128–12.8 µm²,
+> texture sampling 20 cells → all cells. The classifier is untouched.
+> Evidence: [VALIDATION_RESULTS.md](VALIDATION_RESULTS.md).
+
 Drop-in replacements for `backend/pipeline/*` and `backend/classifier_config.json`,
 plus three new scripts. Nothing in `frontend/`, `app.py`, `visualize.py` or
 `excel_export.py` needs to change, with one exception noted below.

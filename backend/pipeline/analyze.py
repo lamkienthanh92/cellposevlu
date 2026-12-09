@@ -127,6 +127,9 @@ def analyze_one_image(img_rgb: np.ndarray, filename: str,
         "processing_time_seconds": round(time.time() - t0, 2),
     }
     if with_figure:
+        # pixel_size_um is already the EFFECTIVE size for `img`, which is
+        # what the scale bar must use: img has been downscaled by `scale`.
         result["combined_image"] = build_combined_figure(
-            img, masks, valid_regions, cell_labels)
+            img, masks, valid_regions, cell_labels,
+            pixel_size_um=pixel_size_um)
     return result

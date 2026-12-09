@@ -4,13 +4,14 @@ title: "Quantitative bright-field Gram-stain image analysis pipeline"
 abstract: >-
   Omnipose-based segmentation pipeline extracting 90 quantitative
   descriptors and a per-cell Gram phenotype from bright-field
-  Gram-stained micrographs, with a segmentation benchmark against
-  manual annotation.
+  Gram-stained micrographs, with a pixel-level segmentation benchmark
+  against 13,427 hand-drawn cell outlines.
 type: software
 license: MIT
 repository-code: "https://github.com/ORG/gram-stain-pipeline"
-version: "2026-09"
-date-released: "2026-09-19"
+url: "https://doi.org/10.5281/zenodo.23062634"
+version: "2026-10a"
+date-released: "2026-12-08"
 authors:
   - family-names: Pham
     given-names: Tien Thi My

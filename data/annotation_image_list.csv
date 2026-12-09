@@ -1,0 +1,25 @@
+order,species,temperature,timepoint,density,filename,slide,cells_in_image,est_cells_in_crop,second_annotator
+1,E. coli,4-8C,0H,dense (Q3),H3_E1.3.0H.jpg,E1.3.0H,357,67,YES
+2,E. coli,4-8C,0H,sparse (Q1),H1_E1.2.0H.jpg,E1.2.0H,77,14,
+3,E. coli,4-8C,72H,dense (Q3),H2_E1.3.72H.jpg,E1.3.72H,252,47,
+4,E. coli,4-8C,72H,sparse (Q1),H5_E1.2.72H.jpg,E1.2.72H,62,12,
+5,E. coli,25-30C,0H,dense (Q3),H3_E2.3.0H.jpg,E2.3.0H,455,86,
+6,E. coli,25-30C,0H,sparse (Q1),H2_E2.1.0H.jpg,E2.1.0H,193,36,
+7,E. coli,25-30C,72H,dense (Q3),H3_E2.3.72H.jpg,E2.3.72H,338,64,
+8,E. coli,25-30C,72H,sparse (Q1),H2_E2.2.72H.jpg,E2.2.72H,193,36,
+9,E. coli,37C,0H,dense (Q3),H2_E3.1.0H.jpg,E3.1.0H,247,46,
+10,E. coli,37C,0H,sparse (Q1),H3_E3.2.0H.jpg,E3.2.0H,128,24,
+11,E. coli,37C,72H,dense (Q3),H3_E3.3.72H.jpg,E3.3.72H,263,49,YES
+12,E. coli,37C,72H,sparse (Q1),H1_E3.1.72H.jpg,E3.1.72H,80,15,
+13,S. aureus,4-8C,0H,dense (Q3),H9_S1.3.0H.jpg,S1.3.0H,518,43,YES
+14,S. aureus,4-8C,0H,sparse (Q1),H3_S1.1.0H.jpg,S1.1.0H,202,17,
+15,S. aureus,4-8C,72H,dense (Q3),H1_S1.1.72H.jpg,S1.1.72H,1501,125,
+16,S. aureus,4-8C,72H,sparse (Q1),H3_S1.2.72H.jpg,S1.2.72H,439,37,
+17,S. aureus,25-30C,0H,dense (Q3),H4_S2.1.0H.jpg,S2.1.0H,1791,150,
+18,S. aureus,25-30C,0H,sparse (Q1),H1_S2.2.0H.jpg,S2.2.0H,1270,106,
+19,S. aureus,25-30C,72H,dense (Q3),H2_S2.3.72H.jpg,S2.3.72H,1056,88,
+20,S. aureus,25-30C,72H,sparse (Q1),H3_S2.1.72H.jpg,S2.1.72H,311,26,
+21,S. aureus,37C,0H,dense (Q3),H4_S3.2.0H.jpg,S3.2.0H,1691,141,
+22,S. aureus,37C,0H,sparse (Q1),H4_S3.1.0H.jpg,S3.1.0H,1420,119,
+23,S. aureus,37C,72H,dense (Q3),H1_S3.2.72H.jpg,S3.2.72H,341,28,YES
+24,S. aureus,37C,72H,sparse (Q1),H2_S3.1.72H.jpg,S3.1.72H,167,14,

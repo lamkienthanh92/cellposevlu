@@ -41,7 +41,17 @@ from scipy import ndimage
 from . import config as cfg
 from .classifier import classify_cells_array
 
-TEXTURE_SAMPLE_SIZE = 20
+# 0 or None means "use every valid cell". The original value of 20 was a
+# speed compromise for the old per-cell boolean-mask loop; with the
+# label-indexed ndimage reductions used here the cost no longer depends
+# on cell count, so the subsample is pure lost precision. Measured on the
+# 363-image dataset, the six subsampled texture variables carried ~2x the
+# technical (between-field) noise of the SV2 variables computed on all
+# cells (E. coli 42.8% vs 21.5%; S. aureus 34.8% vs 24.0%), and the
+# dispersion-based ones were worst: texture_diversity was 71% pure noise
+# in both species. Median cell counts are 1044 (S. aureus) and 218
+# (E. coli), so 20 discarded 91-98% of the available cells.
+TEXTURE_SAMPLE_SIZE = 0
 TEXTURE_SEED = 20260724
 
 
@@ -112,13 +122,20 @@ _TEXTURE_KEYS = ["mean_texture_roughness", "std_texture_roughness",
 
 def analyze_texture_sampled(gray, masks, valid_regions,
                             sample_size=TEXTURE_SAMPLE_SIZE, seed=TEXTURE_SEED):
+    """
+    Texture statistics over the cells. `sample_size` of 0 or None uses
+    every valid cell (recommended); a positive value draws that many at
+    random with a fixed seed, reproducing the legacy behaviour.
+    """
     if not valid_regions:
         return {k: 0 for k in _TEXTURE_KEYS}
 
-    rng = np.random.default_rng(seed)
     labels = _labels_of(valid_regions)
-    k = min(sample_size, len(labels))
-    sampled = np.sort(rng.choice(labels, size=k, replace=False))
+    if sample_size and sample_size > 0 and sample_size < len(labels):
+        rng = np.random.default_rng(seed)
+        sampled = np.sort(rng.choice(labels, size=int(sample_size), replace=False))
+    else:
+        sampled = labels
 
     texture_map = local_std(gray, size=5)
     texture_values = np.asarray(
@@ -293,7 +310,7 @@ def analyze_peptidoglycan(img, masks, valid_regions, background_rgb):
 # --------------------------------------------------------------------
 def compute_all_features(img_original, gray, masks, valid_regions, background_rgb,
                          pixel_size_um, texture_seed=TEXTURE_SEED,
-                         lysis_threshold_um2=None):
+                         lysis_threshold_um2=None, texture_sample_size=None):
     """
     Returns the full ~90-variable dict.
 
@@ -304,6 +321,8 @@ def compute_all_features(img_original, gray, masks, valid_regions, background_rg
         raise ValueError("pixel_size_um must be a positive number")
     if lysis_threshold_um2 is None:
         lysis_threshold_um2 = cfg.LYSIS_AREA_THRESHOLD_UM2
+    if texture_sample_size is None:
+        texture_sample_size = getattr(cfg, "TEXTURE_SAMPLE_SIZE", TEXTURE_SAMPLE_SIZE)
 
     pixel_area = pixel_size_um ** 2
     n_valid = len(valid_regions)
@@ -355,7 +374,8 @@ def compute_all_features(img_original, gray, masks, valid_regions, background_rg
     sv1_bg_uniformity = 100 - sv1_bg_noise
 
     # --- SV2: cell-wall imaging proxies --------------------------
-    tex = analyze_texture_sampled(gray, masks, valid_regions, seed=texture_seed)
+    tex = analyze_texture_sampled(gray, masks, valid_regions,
+                                  sample_size=texture_sample_size, seed=texture_seed)
     edg = analyze_edges_cached(gray, masks, valid_regions)
     wth = analyze_wall_thickness_fast(masks, valid_regions, pixel_size_um)
     mig = analyze_membrane_integrity(gray, masks, valid_regions)
@@ -496,6 +516,8 @@ def compute_all_features(img_original, gray, masks, valid_regions, background_rg
         "pixel_size_um_effective": pixel_size_um,
         "lysis_threshold_um2": lysis_threshold_um2,
         "texture_seed": texture_seed,
+        "texture_cells_used": int(len(valid_regions)) if not texture_sample_size
+        else int(min(texture_sample_size, len(valid_regions))),
     }
 
 

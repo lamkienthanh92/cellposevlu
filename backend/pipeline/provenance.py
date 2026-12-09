@@ -39,9 +39,17 @@ def environment():
     }
 
 
+# Keys that describe WHERE the config lives rather than WHAT it says.
+# Hashing them makes the fingerprint differ between a laptop and a
+# deployed container for an identical parameter set, which defeats the
+# point of having one.
+_NON_PARAMETER_KEYS = {"config_path"}
+
+
 def config_fingerprint(config_dict):
-    """Short stable hash of the effective parameter set."""
-    blob = json.dumps(config_dict, sort_keys=True, default=str).encode()
+    """Short hash of the effective parameter set, portable across machines."""
+    params = {k: v for k, v in config_dict.items() if k not in _NON_PARAMETER_KEYS}
+    blob = json.dumps(params, sort_keys=True, default=str).encode()
     return hashlib.sha256(blob).hexdigest()[:12]
 
 

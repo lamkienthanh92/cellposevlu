@@ -1,132 +1,164 @@
 # Quantitative bright-field Gram-stain image analysis
 
-Open-source pipeline accompanying the manuscript *"Quantitative
-bright-field characterisation of bacterial morphology and Gram-stain
-phenotype under varied storage temperatures"* (Microscopy Research and
-Technique, under revision).
+Open-source pipeline accompanying the manuscript *"Quantitative bright-field
+characterisation of bacterial morphology and Gram-stain phenotype under varied
+storage temperatures"* (Microscopy Research and Technique, under revision).
 
-The pipeline segments bacterial cells in bright-field Gram-stained
-micrographs with **Omnipose**, extracts 90 quantitative descriptors per
-image across three domains, and assigns a per-cell Gram phenotype with
-a five-criterion voting classifier.
+The pipeline segments bacterial cells in bright-field Gram-stained micrographs
+with **Omnipose**, extracts 90 quantitative descriptors per image across three
+domains, and assigns a per-cell Gram phenotype with a five-criterion voting
+classifier.
 
 - `SV1` (30) — staining intensity and colour balance
-- `SV2` (30) — cell-wall **imaging proxies** (pixel statistics, not
-  biochemical measurements — see [Terminology](#terminology))
+- `SV2` (30) — cell-wall **imaging proxies** (pixel statistics, not biochemical
+  measurements — see [Terminology](#terminology))
 - `SV3` (30) — cell morphometry and Gram-phenotype labels
 
-> **Status.** This repository is the revision-stage version. Results
-> produced before `classifier_config.json` version `2026-09` are
-> affected by a pixel-calibration bug — see
-> [docs/PATCH_NOTES.md](docs/PATCH_NOTES.md) before reusing any
-> previously exported spreadsheet.
+> **Status.** Revision-stage version, config `2026-10a`, fingerprint
+> `cb040e374115`. This version replaces the pixel size transferred from the 5×
+> objective with one read directly off the camera's own scale bar at 100×
+> (0.031847 µm/px against 0.040 µm/px). Every length in an earlier export is
+> 25.6% too large and every area 57.8% too large. See
+> [docs/CALIBRATION.md](docs/CALIBRATION.md) before reusing any spreadsheet
+> produced under config `2026-09e` or earlier.
 
 ---
 
-## Contents
+## How the parts fit together
 
 ```
-backend/pipeline/     the analysis pipeline (importable library)
-backend/app.py        FastAPI service for the web UI
-frontend/             React (Vite) front end
-scripts/              everything needed to reproduce the manuscript
-docs/                 patch notes, annotation protocol, reproduction guide
-examples/             template metadata/ground-truth CSVs
+browser  ──HTTPS──>  Netlify (static front end)  ──HTTPS──>  Hugging Face Space
+                     frontend/, built by Vite                 backend/, FastAPI + Omnipose
 ```
 
-## Install
+The front end is a React single-page app; it holds no analysis code and keeps
+no state on the server. All segmentation, feature extraction and classification
+run in the back-end container, which needs PyTorch and the Omnipose weights and
+therefore cannot run on Netlify. The two are joined only by `VITE_API_URL`,
+baked into the front end at build time. [docs/DEPLOY.md](docs/DEPLOY.md) has the
+deployment steps for both halves.
+
+```
+backend/pipeline/        the analysis pipeline (importable library)
+backend/app.py           FastAPI service: UI endpoints plus the research endpoints
+frontend/                React (Vite) front end, deployed to Netlify
+scripts/                 everything needed to reproduce the manuscript
+docs/                    calibration, deployment, patch notes, annotation protocol
+data/                    the figures behind the manuscript's validation claims
+netlify.toml             Netlify build configuration
+```
+
+## Install (local)
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r backend/requirements.txt
+cd backend && uvicorn app:app --port 7860
 ```
-
-Omnipose and its dependency chain (`cellpose_omni`, `ncolor`,
-`tifffile`) break across releases; `backend/pipeline/backends.py`
-carries two compatibility shims. **Pin your versions** — the four
-`TODO` lines in `requirements.txt` must be filled from the machine that
-produces the final results, and the output of `pip freeze` committed as
-`requirements-lock.txt`.
-
-## Quick start
 
 ```bash
-# 1. verify the installation (no Omnipose needed — pure numpy tests)
-python scripts/test_metrics.py
-
-# 2. analyse a directory of images
-python scripts/run_batch.py \
-    --images data/raw --out results/run1 \
-    --path-fields timepoint species sample_code
-
-# 3. benchmark segmentation against manual annotations
-python scripts/evaluate_segmentation.py \
-    --images gt/images --gt gt/masks --metadata examples/conditions.csv \
-    --backends omnipose:bact_phase_affinity cellpose:cyto2 \
-    --out results/benchmark
-
-# 4. re-optimise the classifier (two stages)
-python scripts/optimise_classifier.py extract --images gt/images --out cache/
-python scripts/optimise_classifier.py sweep --cache cache/ \
-    --ground-truth examples/counts.csv --cv-group medium --out results/grid
+cd frontend
+cp .env.example .env.local          # points at localhost:7860
+npm install && npm run dev
 ```
 
-Full walkthrough: [docs/REPRODUCE.md](docs/REPRODUCE.md).
-Annotation protocol: [docs/ANNOTATION.md](docs/ANNOTATION.md).
-
-## Web application
+Omnipose pins matter. `omnipose==1.1.4` bundles its own `cellpose_omni`; the
+separately published `cellpose-omni` package stops at 0.9.1 and, if installed
+alongside, silently shadows it and falls back to a different model. Check with:
 
 ```bash
-cd backend && uvicorn app:app --reload --port 7860     # API
-cd frontend && npm install && npm run dev              # UI
+python -c "import omnipose.core as c; print('bact_phase_affinity' in c.C1_MODELS)"
 ```
 
-The API is deployable as a Hugging Face Space (Docker SDK); the front
-end is static and can be hosted anywhere. The web UI is for inspecting
-individual slides — **use `scripts/run_batch.py` for anything that goes
-into a paper**, because it records provenance and is scriptable.
+This must print `True`. If it prints `False`, the segmentation is not the one
+described in the manuscript.
+
+## Endpoints
+
+| Route | Purpose |
+|---|---|
+| `POST /analyze`, `POST /analyze-batch` | what the front end calls |
+| `POST /export-excel` | 90 descriptors per image as `.xlsx` |
+| `GET,POST /sweep` | segmentation threshold sweep |
+| `GET,POST /validate` | the evidence behind every classifier parameter |
+| `GET,POST /benchmark` | pixel-level agreement against hand-drawn masks |
+| `GET /annotate` | in-browser page for drawing ground-truth masks |
+
+## Validation
+
+Three independent checks, none of which assumes the hypothesis under test.
+Full detail in [docs/VALIDATION_RESULTS.md](docs/VALIDATION_RESULTS.md).
+
+**Counting.** 13,642 cells counted by hand (A.N.H. and N.N.G.N.) on images from
+a separate BA/BHI/MSA experiment, so out of sample with respect to classifier
+calibration.
+
+**Pixel-level delineation.** 13,427 cells outlined by hand across 24 images and
+matched one-to-one against the predicted masks. Data and ground truth are in
+`data/`, so this is reproducible from a clone:
+
+| | *E. coli* | *S. aureus* |
+|---|---|---|
+| images / hand-outlined cells | 12 / 1,624 | 12 / 11,803 |
+| mean IoU on matched pairs | 0.673 | 0.671 |
+| predicted area ÷ hand area | 0.970 | 0.859 |
+| recall @ IoU ≥ 0.50 | 0.597 | 0.705 |
+| precision @ IoU ≥ 0.50 | 0.378 ¹ | 0.777 |
+| hand cells merged into a shared object | 9.9% | 22.9% |
+| hand cells split across objects | 2.5% | 2.0% |
+
+¹ The *E. coli* ground truth is a verified subset: outlines enclosing no
+stained object are discarded, so unmatched predictions are mostly real cells
+that were not outlined rather than false positives. Precision is a lower bound
+there. The *S. aureus* ground truth is dense and its precision is usable.
+
+Rods and cocci are delineated equally well (0.673 against 0.671). The two
+species differ in *merging*: nearly a quarter of hand-outlined cocci fall inside
+a predicted object shared with a neighbour, which is what a clumped *S. aureus*
+field does to instance segmentation, and it accounts for the 9% shortfall in the
+automated count.
+
+The *E. coli* outlines were drawn twice, independently, days apart, in separate
+PowerPoint files. The two tracings give mean IoU 0.675 and 0.673 — a difference
+of 0.002 on the headline figure.
+
+**Repeatability and illumination.** Because the institute has one microscope,
+reproducibility across instruments could not be tested. Instead the same slides
+were re-imaged after unmounting and remounting, under different light sources
+and different fine-focus/magnification settings, so that each capture re-forms
+the whole optical and positioning chain. Results in
+`data/Repeatability_Illumination_RESULTS.xlsx`.
+
+## Reproducing the benchmark
+
+```bash
+# extract hand-drawn outlines from a PowerPoint deck
+python scripts/extract_ink_outlines.py DECK.pptx --species "E. coli" \
+       --merge data/ground_truth/hand_masks.json -o hand_masks.json
+
+# score them against the pipeline
+# (upload hand_masks.json plus data/ground_truth/images/*.jpg to POST /benchmark)
+```
+
+`scripts/extract_ink_outlines.py` documents the three PowerPoint quirks that
+have to be handled — InkML difference encoding, stroke-local coordinates, and
+the scaled group that holds the micrograph — each of which produces plausible
+but wrong outlines when missed.
 
 ## Terminology
 
-Every `SV2` variable is computed from pixel intensities, gradients and
-distance transforms. None is a direct biochemical, structural or
-biophysical measurement of the bacterial cell wall. The historical
-names are retained for continuity with earlier outputs, with neutral
-aliases emitted alongside them:
+`SV2` descriptors are named for cell-wall properties because that is what they
+are *interpreted* as, but they are pixel statistics computed from a bright-field
+image: intensity ratios, edge sharpness, texture. They are imaging proxies, not
+biochemical measurements, and nothing in this repository measures peptidoglycan.
 
-| historical name | neutral alias | what it actually is |
-|---|---|---|
-| `sv2_peptidoglycan_score` | `sv2_blue_retention_index` | 3 × (background blue − mean cell blue), clipped 0–100 |
-| `sv2_wall_strength_index` | `sv2_composite_wall_index` | mean of the blue-retention index and the intact-cell percentage |
-| `sv3_lysis_pct` | `sv3_subthreshold_object_pct` | fraction of segmented objects below 0.5 µm² |
+## Data and citation
 
-Prefer the neutral names in new text.
+Data deposit: <https://doi.org/10.5281/zenodo.23062634>
 
-## Known limitations
-
-- Segmentation accuracy has not yet been validated against manual
-  annotations for every experimental condition. `scripts/evaluate_segmentation.py`
-  exists to produce that evidence; until it has been run, treat all
-  downstream morphometry as provisional.
-- The classifier's published agreement figures were obtained by
-  selecting the best of 433,026 combinations on the same 27 images
-  they are reported on. Use `--cv-group` to obtain an out-of-sample
-  estimate and report that instead.
-- Vote 5 of the classifier has an internal sign inconsistency with
-  Vote 2. Both polarities are implemented; the default reproduces the
-  published behaviour. See `docs/PATCH_NOTES.md` §2.
-- Agreement for the decolorised/Gram-negative class is substantially
-  weaker than for the Gram-positive class (r ≈ 0.72 vs 0.94 under
-  Omnipose masks). Do not over-interpret Gram-negative counts.
-- Two reference strains, single laboratory, single microscope.
-
-## Citing
-
-See `CITATION.cff`. Cellpose/Omnipose should be cited separately:
-Stringer *et al.* (2021) *Nat Methods*; Cutler *et al.* (2022)
-*Nat Methods*.
+Cite via [CITATION.cff](CITATION.cff).
 
 ## Licence
 
-Code: MIT (`LICENSE`). Documentation and derived data tables:
-CC BY 4.0. Omnipose and Cellpose carry their own licences.
+MIT for the code — see [LICENSE](LICENSE). Omnipose and Cellpose carry their own
+licences and are not redistributed here.
